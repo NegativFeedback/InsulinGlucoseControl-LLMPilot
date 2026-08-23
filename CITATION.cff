@@ -1,0 +1,34 @@
+cff-version: 1.2.0
+title: >-
+  InsulinGlucoseControl: a simulation and control suite for closed-loop
+  insulin delivery
+message: >-
+  If you use this software, please cite it. Note the caveats in FEATURES.md:
+  several models are structural approximations rather than faithful
+  reproductions, the standard scenarios are invented rather than taken from
+  the literature, and no validation against real patient trajectories has
+  been performed.
+type: software
+version: 0.1.0
+
+authors:
+  - given-names: Isaak
+    family-names: Osterbur
+    email: iosterbur500@gmail.com
+repository-code: 'https://github.com/'
+abstract: >-
+  A Julia suite for simulating and controlling glucose-insulin dynamics in
+  type 1 diabetes, built around a dual-control approach in which probing
+  actions are selected to improve state estimation. Provides Hovorka,
+  Bergman and UVA/Padova models; PID, nonlinear MPC, tube MPC, scenario MPC,
+  run-to-run and basal-bolus controllers; EKF, UKF, particle-filter and
+  moving-horizon estimators; off-policy evaluation with explicit validity
+  tiers; and a registry-driven C/MATLAB/Python interface.
+keywords:
+  - type 1 diabetes
+  - artificial pancreas
+  - model predictive control
+  - state estimation
+  - dual control
+  - Julia
+license: MIT

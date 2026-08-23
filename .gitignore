@@ -1,0 +1,62 @@
+# ── Julia ────────────────────────────────────────────────────────────
+# Manifest.toml is NOT ignored at the top level: this project pins a
+# working dependency set on a machine where a bad resolve costs an OOM,
+# and the exact versions are part of what makes a run reproducible.
+*.jl.cov
+*.jl.*.cov
+*.jl.mem
+/docs/build/
+/docs/site/
+
+# ── PackageCompiler output ───────────────────────────────────────────
+# build/ holds the SOURCES (build_library.jl, igc.h, the precompile
+# workload) and those are tracked. Only the compiled product is ignored —
+# it is hundreds of MB and is rebuilt from what is tracked here.
+/build/lib/
+/build/include/
+/build/share/
+/build/bin/
+/build/*.so
+/build/*.dylib
+/build/*.dll
+/build/*.a
+
+# ── LaTeX intermediates ──────────────────────────────────────────────
+# The PDFs themselves ARE tracked: tex/main.pdf is a reviewed artifact
+# that the code points at by TEX: tag, and a reader without a LaTeX
+# toolchain still needs to be able to read it.
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.lof
+*.log
+*.lot
+*.out
+*.synctex.gz
+*.toc
+
+# ── Reference material, not project content ──────────────────────────
+# Large third-party PDFs kept locally for grepping (the Julia manual, the
+# MPC textbook). They are someone else's copyrighted work and do not
+# belong in this repository.
+julia-*.pdf
+*-book-*.pdf
+
+# ── Local scratch ────────────────────────────────────────────────────
+*.swp
+*~
+.DS_Store
+/scratch/
+/tmp/
+
+# ── Local tool settings ──────────────────────────────────────────────
+.claude/settings.local.json
+
+# Supposition example DB and screenshots (local only)
+test/SuppositionDB/
+Screenshot*.png
+
+# PackageCompiler output (build/build_library.jl). Generated, not source.
+lib/

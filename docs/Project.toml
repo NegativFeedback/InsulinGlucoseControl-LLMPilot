@@ -1,0 +1,14 @@
+name = "InsulinGlucoseControlDocs"
+
+[deps]
+Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
+DocumenterCitations = "daee34ce-89f3-4625-b898-19384cb65244"
+Literate = "98b081ad-f1c9-55d3-8b20-4c87d4299306"
+InsulinGlucoseControl = "46273a24-50d1-4b93-9650-cddf23afe564"
+
+[compat]
+Documenter = "1"
+
+# NOTE: InsulinGlucoseControl is referenced by relative dev path from
+# make.jl (Pkg.develop(path="..")), not registered — this Project.toml
+# alone won't resolve without that step. See make.jl.

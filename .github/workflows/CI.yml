@@ -1,0 +1,100 @@
+# Continuous integration.
+#
+# WHY JET RUNS HERE AND NOT LOCALLY
+#
+# `test/test_quality.jl` gates JET behind `IGC_JET=1` because the
+# development machine has 7.1 GB of RAM and the suite has OOM-killed it.
+# A CI runner has 16 GB, so this is the right place to pay that cost —
+# the analysis is enabled below and is a hard failure, not a warning.
+#
+# The heap hint is passed explicitly for the same reason it is passed locally:
+# `Pkg.test` spawns a child process that does NOT inherit `--heap-size-hint`
+# from the parent, so setting it on the outer julia invocation alone does
+# nothing.
+
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+    tags: ['*']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  # Cancel superseded runs on the same ref: the suite takes ~6 minutes and
+  # queueing several for one branch wastes the runner without adding
+  # information.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+jobs:
+  test:
+    name: Julia ${{ matrix.version }} - ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # Pinned to the version this package is developed against. The
+        # StableRNGs work established that MersenneTwister streams are
+        # version-dependent, so a second Julia version would produce
+        # different numbers for every seeded test — that is a deliberate
+        # future exercise, not something to discover from a red CI.
+        version: ['1.12']
+        os: [ubuntu-latest]
+        arch: [x64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: ${{ matrix.version }}
+          arch: ${{ matrix.arch }}
+      - uses: julia-actions/cache@v2
+      - uses: julia-actions/julia-buildpkg@v1
+      - name: Run tests (with JET enabled)
+        env:
+          IGC_JET: '1'
+        run: |
+          julia --project=. -e '
+            using Pkg
+            Pkg.test(; julia_args = ["--heap-size-hint=3G"])'
+
+  docs:
+    name: Documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.12'
+      - uses: julia-actions/cache@v2
+      - name: Build docs
+        run: |
+          julia --project=docs -e '
+            using Pkg
+            Pkg.develop(PackageSpec(path = pwd()))
+            Pkg.instantiate()'
+          julia --project=docs docs/make.jl
+
+  generated-artifacts:
+    # THE GENERATED FILES ARE COMMITTED, so CI must check they are current.
+    # A committed artifact nobody regenerates is a document that silently
+    # stops describing the code — the failure the staleness tests exist to
+    # prevent, applied to the repository rather than to a test run.
+    name: Generated artifacts are current
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.12'
+      - uses: julia-actions/cache@v2
+      - uses: julia-actions/julia-buildpkg@v1
+      - name: Regenerate and diff
+        run: |
+          julia --project=. scripts/gen_api_reference.jl
+          git diff --exit-code -- docs/src/api_reference.md \
+            || (echo "::error::api_reference.md is stale; run scripts/gen_api_reference.jl" && exit 1)

@@ -1,0 +1,24 @@
+name = "InsulinGlucoseControlGen"
+uuid = "7f3c1b28-9d64-4a17-b0e5-2c8f6ad91e43"
+authors = ["Isaak"]
+version = "0.1.0"
+
+# DEV-TIME ONLY. Nothing here is a runtime dependency of
+# InsulinGlucoseControl. This sub-project exists so the symbolic stack can
+# be demoted from "permanent runtime dependency" to "must work once, on one
+# machine, to regenerate artifacts". The generated code in
+# src/models/baked/ has no symbolic dependency at all.
+#
+# Run with:
+#   julia --project=gen gen/generate.jl
+#
+# The MTK version pin below is deliberately loose. Whatever version
+# successfully runs the generation is fine — the output does not carry a
+# version dependency forward. That is the entire point.
+
+[deps]
+InsulinGlucoseControl = "46273a24-50d1-4b93-9650-cddf23afe564"
+ModelingToolkit = "961ee093-0014-501f-94e3-6117800e7a78"
+Symbolics = "0c5d862f-8b57-4792-8d23-62f2024744c7"
+SHA = "ea8e919c-243c-51af-8825-aaa63cd721ce"
+Unitful = "1986cc42-f94f-5a68-af5c-568840ba703d"

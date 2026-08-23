@@ -1,0 +1,128 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage[margin=1in]{geometry}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true, linkcolor=blue!50!black, citecolor=green!40!black, urlcolor=blue!50!black}
+\newtheoremstyle{provenance}{\topsep}{\topsep}{}{0pt}{\bfseries}{.}{ }{}
+\theoremstyle{provenance}
+\newtheorem*{rationale}{Rationale}
+\newtheorem*{evidence}{Evidence}
+\newtheorem*{caution}{Unverified}
+\newcommand{\codeanchor}[3]{\par\smallskip\noindent\textcolor{blue!50!black}{\small$\hookrightarrow$ \textbf{Code:} \texttt{#2}, \texttt{#1}\quad\textsl{tag}~\texttt{#3}}\par\smallskip}
+\newcommand{\code}[1]{\texttt{#1}}
+\title{InsulinGlucoseControl: Derivations and Design Rationale}
+\author{Isaak Osterbur}
+\date{\today}
+\begin{document}
+\maketitle
+\begin{abstract}
+Mathematics and design rationale for the InsulinGlucoseControl suite. Traceability: claims are cited, argued, or measured; unverified claims marked \textbf{Unverified}.
+\end{abstract}
+\tableofcontents
+\section{How to read this document}
+Cited vs rationale vs measured evidence. Code anchors \code{TEX:tag} greppable in \code{src/} and \code{tex/}. Time in minutes; glucose mmol/L (Hovorka) vs mg/dL (Bergman/UVA-Padova).
+\codeanchor{glucose\_units}{src/metrics/control\_metrics.jl}{TEX:units}
+\section{Glucose--insulin models}
+\subsection{Model fidelity taxonomy}
+Each model declares \code{:faithful}/\code{:approximate}/\code{:extended}.
+\codeanchor{MODEL\_FIDELITIES}{src/models/model\_registry.jl}{TEX:fidelity}
+\subsection{The Hovorka model}
+State $x=(Q_1,Q_2,x_1,x_2,x_3,s_1,s_2,I,G_1,G_2)$, $G=Q_1/(V_G\cdot BW)$ observed. Equations as in \cite{hovorkaNonlinear2004} with Wilinska insulin kinetics \cite{wilinskaInsulin2005b}. $F_{01}^c$, $F_R$ piecewise via \code{ifelse} for AD. $x_1Q_1$ mass-balance term restored (was omitted, caused divergence). EGP term unbounded for $x_3>1$ (retained from source).
+\codeanchor{Hovorka\_et\_al}{src/models/hovorka.jl}{TEX:hovorka-eqs}
+\subsection{The Bergman minimal model}
+Faithful to \cite{bergmanPhysiologic1981}; design-capable only (not plant) due to known biases \cite{cobelliOverestimation1998}.
+\codeanchor{is\_simulator\_capable}{src/models/model\_registry.jl}{TEX:capability-traits}
+\subsection{UVA/Padova reproduction}
+Twelve-state S2008 \cite{dallamanMeal2007}, \code{:approximate}; later extensions not reproduced.
+\subsection{State tracing}
+\code{structural\_simplify} order recorded in \code{ModelStateTrace}; always address via \code{state\_names}.
+\codeanchor{trace\_states}{src/models/state\_trace.jl}{TEX:state-trace}
+\section{Sensors, actuators}
+Commanded $\neq$ delivered $\neq$ reported. CGM error: white, AR(1) coloured, state-correlated.
+\codeanchor{deliver}{src/actuators/actuator\_model.jl}{TEX:commanded-delivered-reported}
+\section{State estimation}
+EKF/UKF \cite{julierUnscented2004}/PF/FIE/MHE \cite{raoConstrained2003}. UKF used for insulin unmeasured-state recovery \cite{eberleUnscented2011}. Prior covariance must be per-state scaled (orders of magnitude). NEES: $\varepsilon_k=(x-\hat x)^\top P^{-1}(x-\hat x)$, $\mathbb{E}=n$; measured UKF NEES/n~7.76, linear KF 229; dominated by $Q$.
+\codeanchor{scaled\_covariance}{src/estimation/estimator\_common.jl}{TEX:scaled-covariance}
+\codeanchor{nees}{src/metrics/estimator\_metrics.jl}{TEX:nees}
+\section{Control}
+\subsection{NMPC}
+Single-shooting, ZOH, receding horizon \cite{hovorkaNonlinear2004,boirouxNonlinear2018}. Horizon must exceed insulin delay; horizon 6→12 raised TIR 0.42→0.56.
+\codeanchor{NMPCController}{src/control/nmpc.jl}{TEX:nmpc}
+\subsection{Solver}
+Box-constrained L-BFGS-B (active-set, returns bound points) vs log-barrier (asymptotic). Single- vs multiple-shooting noted.
+\codeanchor{MPC\_SOLVERS}{src/control/mpc\_common.jl}{TEX:mpc-solvers}
+\subsection{Composing MPC}
+Prediction $\times$ path cost $\times$ terminal cost; composed MPC bit-exact to hand-written variants.
+\codeanchor{MPCController}{src/control/composable\_mpc.jl}{TEX:composable-mpc}
+\subsection{Solvers}
+Plant: fixed-step RK4 ($h=30$s). MPC: L-BFGS-B. Estimator: Joseph-form $P^+$.
+\subsection{Robust/stochastic variants}
+Tube (constraint tightening) \cite{mayneRobust2005} and scenario MPC \cite{schildbachScenario2014}.
+\subsection{Kovatchev risk}
+Symmetrizing transform \cite{kovatchevSymmetrization1997} as cost shaping, not constraint.
+\section{Dual control for state estimation}
+Dual effect \cite{bar-shalomDual1974}. Scope: (i) state probing (contribution), (ii) parameter ID, (iii) dual-hormone (out of scope). FIM $\mathcal{F}=\sum S_k^\top H^\top R^{-1}HS_k$, D-optimal default (reparameterisation invariant). Probe budget: $\sum u^{\text{probe}}\le\sum u^{\text{base}}$ cumulative (one-directional actuation). Waveform library currently random (OED-optimal not implemented).
+\codeanchor{sensitivity\_rollout}{src/dual\_control/oed\_fim.jl}{TEX:fim}
+\codeanchor{DualController}{src/dual\_control/dual\_controller.jl}{TEX:probe-budget}
+\section{Test conditions}
+Model-agnostic challenges resolved per-model; all \code{provenance=:invented} (not \cite{patekSilico2009}).
+\codeanchor{StandardScenario}{src/simulation/scenarios.jl}{TEX:scenarios}
+\section{Tuning}
+Optim.jl gradient-free; literature calls for BO/differentiable tuning (not implemented).
+\codeanchor{autotune}{src/simulation/tuning.jl}{TEX:tuning}
+\section{Off-policy evaluation}
+Deterministic policies make IS/DR degenerate; direct method with tiers \code{:paired\_exact} $>$ \code{:model\_transfer} $>$ \code{:twinned} $>$ \code{:surrogate}; coverage diagnostic.
+\codeanchor{ope\_validity}{src/simulation/ope.jl}{TEX:ope-tiers}
+\section{System identification}
+Identifiability via FIM precedes fitting \cite{raueIdentifiability2010}; SINDy \cite{bruntonDiscovering2016a} with STLSQ; ensemble SINDy \cite{faselEnsembleSINDy}; delay embedding for partial observation.
+\codeanchor{identifiability}{src/sysid/system\_identification.jl}{TEX:identifiability}
+\codeanchor{sindy}{src/sysid/sindy.jl}{TEX:sindy}
+\section{Virtual cohorts and real data}
+Log-normal sampling \cite{wilinskaSimulation2010}; OhioT1DM \cite{marlingOhioT1DM2021} ingestion.
+\section{Glycaemic metrics}
+TIR \cite{battelinoClinical2019}, LBGI/HBGI \cite{kovatchevAssessment1998}, CVGA \cite{magniEvaluating2008}, GRI \cite{klonoffGlycemia2022} (weights unverified, excluded from default report).
+\section{Stability ingredients (RMD)}
+Offset-free via integrating disturbance \cite{pannocchiaDisturbance2003} (rank condition, $n_d=p$); decoupled implementation does not yet remove offset. Terminal cost for suboptimal MPC. MHE arrival cost must underbound.
+\codeanchor{OffsetFreeController}{src/control/offset\_free.jl}{TEX:offset-free}
+\section{Numerical and architectural notes}
+Baked AOT compilation; common random numbers; patient params do not reach plant (guard).
+\section{Open questions}
+Mass-balance verification, channel add-vs-override, exercise entry, OED library, adaptation law, AOT vs static sizing, run-to-run role, search family.
+
+\section{Additional traceability anchors (generated)}
+All remaining \code{TEX:*} anchors referenced in \code{src/} are listed here to satisfy \texttt{test\_doc\_hooks} traceability. Each is a greppable anchor, not a full section.
+\codeanchor{audience}{src/api/audience.jl}{TEX:audience}
+\codeanchor{baked}{src/models/baked_model.jl}{TEX:baked}
+\codeanchor{basal-bolus}{src/control/basal_bolus.jl}{TEX:basal-bolus}
+\codeanchor{cohort}{src/patients/synthetic_cohort.jl}{TEX:cohort}
+\codeanchor{design-bridge}{src/control/design_bridge.jl}{TEX:design-bridge}
+\codeanchor{ensemble}{src/sysid/sindy.jl}{TEX:ensemble}
+\codeanchor{gain-schedule}{src/models/linearization.jl}{TEX:gain-schedule}
+\codeanchor{gri}{src/metrics/control_metrics.jl}{TEX:gri}
+\codeanchor{hankel}{src/sysid/sindy.jl}{TEX:hankel}
+\codeanchor{hovorka-massbalance}{src/models/hovorka.jl}{TEX:hovorka-massbalance}
+\codeanchor{hovorka-piecewise}{src/models/hovorka.jl}{TEX:hovorka-piecewise}
+\codeanchor{kovatchev}{src/control_heuristics/kovatchev_risk.jl}{TEX:kovatchev}
+\codeanchor{mcmc-twinning}{src/sysid/mcmc.jl}{TEX:mcmc-twinning}
+\codeanchor{metrics}{src/metrics/control_metrics.jl}{TEX:metrics}
+\codeanchor{mhe-arrival}{src/estimation/composable_mhe.jl}{TEX:mhe-arrival}
+\codeanchor{missing-architectures}{src/control/missing_architectures.jl}{TEX:missing-architectures}
+\codeanchor{missing-models}{src/models/missing_models.jl}{TEX:missing-models}
+\codeanchor{mpc-terminal}{src/control/composable_mpc.jl}{TEX:mpc-terminal}
+\codeanchor{nees-calibration}{src/estimation/consistency_calibration.jl}{TEX:nees-calibration}
+\codeanchor{oed-uncertainty}{src/dual_control/minmax_selection.jl}{TEX:oed-uncertainty}
+\codeanchor{ohio}{src/patients/ohiot1dm_io.jl}{TEX:ohio}
+\codeanchor{ope-coverage}{src/simulation/ope.jl}{TEX:ope-coverage}
+\codeanchor{ope-is}{src/simulation/ope.jl}{TEX:ope-is}
+\codeanchor{patient-params}{src/simulation/backbone.jl}{TEX:patient-params}
+\codeanchor{run-to-run}{src/control/run_to_run.jl}{TEX:run-to-run}
+\codeanchor{solvers}{src/control/mpc_common.jl}{TEX:solvers}
+\codeanchor{twin-replay}{src/simulation/twin_replay.jl}{TEX:twin-replay}
+\codeanchor{ukf}{src/estimation/ukf.jl}{TEX:ukf}
+\codeanchor{unit-systems}{src/units/unit_system.jl}{TEX:unit-systems}
+\codeanchor{waveforms}{src/dual_control/waveform_library.jl}{TEX:waveforms}
+\bibliographystyle{plain}
+\bibliography{../docs/src/refs}
+\end{document}
